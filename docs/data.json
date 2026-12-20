@@ -491,8 +491,8 @@
       "id_auroc": 0.9933,
       "id_ece_unadj": 0.0215,
       "noise1_ece_temp": 0.014,
-      "tail_delta_ece_unadj": NaN,
-      "tail_conf_cov_90": NaN
+      "tail_delta_ece_unadj": null,
+      "tail_conf_cov_90": null
     },
     {
       "dataset": "spambase",

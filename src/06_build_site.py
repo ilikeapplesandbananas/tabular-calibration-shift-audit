@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 from pathlib import Path
 
@@ -1046,6 +1047,12 @@ def main() -> None:
             "conformal_cov_90": float(r["conformal_cov_90"]),
         })
 
+    def opt_float(val):
+        if val is None:
+            return None
+        f = float(val)
+        return f if math.isfinite(f) else None
+
     datasets = []
     for r in metrics["table5_dataset_stratification"]:
         datasets.append({
@@ -1056,8 +1063,8 @@ def main() -> None:
             "id_auroc": float(r["id_auroc"]),
             "id_ece_unadj": float(r["id_ece_unadj"]),
             "noise1_ece_temp": float(r["noise1_ece_temp"]),
-            "tail_delta_ece_unadj": None if r["tail_delta_ece_unadj"] is None else float(r["tail_delta_ece_unadj"]),
-            "tail_conf_cov_90": None if r["tail_conf_cov_90"] is None else float(r["tail_conf_cov_90"]),
+            "tail_delta_ece_unadj": opt_float(r["tail_delta_ece_unadj"]),
+            "tail_conf_cov_90": opt_float(r["tail_conf_cov_90"]),
         })
 
     site_data = {
@@ -1067,7 +1074,7 @@ def main() -> None:
     }
 
     (DOCS_DIR / ".nojekyll").write_text("", encoding="utf-8")
-    (DOCS_DIR / "data.json").write_text(json.dumps(site_data, indent=2), encoding="utf-8")
+    (DOCS_DIR / "data.json").write_text(json.dumps(site_data, indent=2, allow_nan=False), encoding="utf-8")
     (DOCS_DIR / "index.html").write_text(SITE_HTML, encoding="utf-8")
     (DOCS_DIR / "styles.css").write_text(SITE_CSS, encoding="utf-8")
     (DOCS_DIR / "app.js").write_text(SITE_JS, encoding="utf-8")
