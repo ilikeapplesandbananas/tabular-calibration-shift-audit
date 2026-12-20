@@ -1,0 +1,13 @@
+dataset,openml_id,n_raw,n_used,d_features,n_numeric,n_categorical,minority_rate,raw_missing_pct,tail_shift_feature
+credit-g,31,1000,1000,20,7,13,0.3,0.0,duration
+diabetes,37,768,768,8,8,0,0.349,0.0,plas
+spambase,44,4601,4601,57,57,0,0.394,0.0,char_freq_%21
+kc1,1067,2109,2109,21,21,0,0.1546,0.0,i
+blood-transfusion,1464,748,748,4,4,0,0.238,0.0,V1
+banknote-auth,1462,1372,1372,4,4,0,0.4446,0.0,V1
+phoneme,1489,5404,5404,5,5,0,0.2935,0.0,V4
+electricity,151,45312,10000,8,7,1,0.4245,0.0,nswprice
+bank-marketing,1461,45211,10000,16,7,9,0.117,0.0,V12
+MagicTelescope,1120,19020,10000,10,10,0,0.3516,0.0,fAlpha:
+PhishingWebsites,4534,11055,10000,30,0,30,0.4431,0.0,NONE
+adult,1590,48842,10000,14,6,8,0.2393,0.88,capital-gain

@@ -1,0 +1,9 @@
+# Local caches and intermediate build artifacts
+paper/paper.html
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+.pytest_cache/
+.DS_Store
+Thumbs.db

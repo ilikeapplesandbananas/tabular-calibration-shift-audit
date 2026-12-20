@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this study, dataset, or analysis scripts, please cite the preprint below."
+title: "Beyond AUROC: An Empirical Audit of Probability Calibration, Selective Prediction, and Post-Hoc Recalibration Under Covariate Shift in Tabular Machine Learning"
+type: software
+authors:
+  - family-names: "Lephoto"
+    given-names: "Mbesa"
+    affiliation: "Eduvos, Johannesburg, South Africa"
+    email: "con-1522995-q3g8@vossie.net"
+date-released: "2026-12-20"
+license: "CC-BY-4.0"
+repository-code: "https://github.com/ilikeapplesandbananas/tabular-calibration-shift-audit"
+keywords:
+  - "Probability Calibration"
+  - "Covariate Shift"
+  - "Selective Prediction"
+  - "Conformal Prediction"
+  - "Tabular Machine Learning"
+  - "Post-Hoc Recalibration"
+url: "https://scholar.google.com/citations?user=VQpqvJ4AAAAJ&hl=en"

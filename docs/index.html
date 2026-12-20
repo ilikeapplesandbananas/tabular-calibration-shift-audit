@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self';">
+  <title>Beyond AUROC: Probability Calibration and Covariate Shift Audit in Tabular ML</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="container">
+      <div class="masthead-bar">
+        <span class="kicker">RESEARCH PREPRINT</span>
+        <span class="kicker-muted">DECEMBER 2026</span>
+      </div>
+      <div class="rule rule-accent"></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="title-stack">
+          <h1 class="display-lead">Beyond AUROC:</h1>
+          <p class="display-sub">Probability Calibration, Selective Prediction, and Covariate Shift in Tabular Machine Learning</p>
+        </div>
+
+        <div class="byline">
+          <div class="author-name">Mbesa Lephoto</div>
+          <div class="author-affil">BSc Information Technology (Software Engineering), Eduvos, Johannesburg, South Africa</div>
+          <div class="author-email"><a href="mailto:con-1522995-q3g8@vossie.net">con-1522995-q3g8@vossie.net</a></div>
+        </div>
+
+        <nav class="btn-row" aria-label="Project resources">
+          <a class="btn btn-outline" href="https://github.com/ilikeapplesandbananas/tabular-calibration-shift-audit" target="_blank" rel="noopener noreferrer">GitHub Repo &#8599;</a>
+          <a class="btn btn-wine" href="paper.pdf" target="_blank" rel="noopener noreferrer">Paper PDF &#8599;</a>
+          <a class="btn btn-outline" href="https://github.com/ilikeapplesandbananas/tabular-calibration-shift-audit/blob/main/data/processed/experiment_runs.csv" target="_blank" rel="noopener noreferrer">Dataset &#8599;</a>
+          <a class="btn btn-outline" href="https://scholar.google.com/citations?user=VQpqvJ4AAAAJ&amp;hl=en" target="_blank" rel="noopener noreferrer">Google Scholar &#8599;</a>
+        </nav>
+      </div>
+    </section>
+
+    <section class="band" id="overview">
+      <div class="container">
+        <div class="rule rule-hairline"></div>
+        <div class="overview-grid">
+          <div class="overview-copy">
+            <div class="section-eyebrow">01 / THE STUDY</div>
+            <h2>Overview</h2>
+            <p>
+              Tabular machine learning models feed predicted probabilities into risk thresholds, selective abstention, and conformal prediction sets, yet benchmark leaderboards report rank discrimination (AUROC) almost exclusively. This study runs a leak-free empirical audit across 12 OpenML binary benchmarks (66,002 rows used), 6 model families (<code>L2-LR</code>, <code>RF</code>, <code>ET</code>, <code>HistGBDT</code>, <code>XGBoost</code>, and PyTorch <code>TabResNet</code>), 5 stratified seeds, and 4 post-hoc calibrators (12,840 evaluation runs).
+            </p>
+          </div>
+          <aside class="study-card" aria-label="Study design">
+            <div class="study-card-head">STUDY DESIGN</div>
+            <div class="rule rule-hairline"></div>
+            <div class="kv-row"><span>Benchmarks</span><strong>12 OpenML binary (11 Tail OOD)</strong></div>
+            <div class="rule rule-hairline"></div>
+            <div class="kv-row"><span>Split Protocol</span><strong>55 / 10 / 15 / 20 leak-free</strong></div>
+            <div class="rule rule-hairline"></div>
+            <div class="kv-row"><span>Models</span><strong>6 families &times; 5 seeds</strong></div>
+            <div class="rule rule-hairline"></div>
+            <div class="kv-row"><span>Evaluations</span><strong>12,840 model-shift runs</strong></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="results">
+      <div class="container">
+        <div class="rule rule-hairline"></div>
+        <div class="section-body">
+          <div class="section-eyebrow">02 / RESULTS</div>
+          <h2>Key Empirical Findings</h2>
+          <div class="editorial-table-wrap">
+            <table class="editorial-table">
+              <thead>
+                <tr>
+                  <th class="col-dim">Dimension</th>
+                  <th class="col-res">Core Result</th>
+                  <th class="col-scope">Scope</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="row-alt">
+                  <td class="dim-cell">ID Discrimination vs. Calibration</td>
+                  <td class="res-cell">Higher AUROC strongly tracks lower ECE-15 (<strong>Spearman &rho; = &minus;0.6599, p &lt; 10<sup>&minus;12</sup></strong>; &minus;0.831 after Temperature Scaling). <strong>Random Forest (0.8954)</strong> and <strong>HistGBDT (0.8925, ECE 0.0394)</strong> anchor the Pareto frontier.</td>
+                  <td class="scope-cell">12 benchmarks<br>360 ID folds</td>
+                </tr>
+                <tr>
+                  <td class="dim-cell">Post-Hoc Recalibration Collapse</td>
+                  <td class="res-cell">In-distribution calibrators separate strongly (Friedman p &lt; 10<sup>&minus;5</sup>). Under shift, <strong>ECE gains vanish completely</strong> (Noise &sigma;=1.0: p = 0.615; Miss 30%: p = 0.552; Tail OOD: p = 0.301), while <strong>NLL diverges sharply</strong> (all p &lt; 10<sup>&minus;4</sup>).</td>
+                  <td class="scope-cell">4 calibrators<br>12,840 runs</td>
+                </tr>
+                <tr class="row-alt">
+                  <td class="dim-cell">Isotonic Boundary Saturation</td>
+                  <td class="res-cell">Isotonic Regression saturates near 0 or 1 on <strong>29.66% of ID</strong> and <strong>27.04% of Tail OOD</strong> predictions, pushing Tail OOD NLL from <strong>0.4426 to 0.5990</strong> (q<sub>BH</sub> &lt; 10<sup>&minus;33</sup>) and Noise &sigma;=1.5 NLL to <strong>1.1794</strong>.</td>
+                  <td class="scope-cell">330 Tail OOD &amp;<br>360 ID folds</td>
+                </tr>
+                <tr>
+                  <td class="dim-cell">Natural Feature-Tail Ranking Inversion</td>
+                  <td class="res-cell"><strong>TabResNet</strong> reverses its fifth-place ID rank to lead all 6 families on extreme feature tails (<strong>AUROC 0.8880, ECE 0.0925, NLL 0.3809</strong> unadjusted). <code>adult</code> shows the steepest shift (+0.2136 ECE on <code>capital-gain</code> tails).</td>
+                  <td class="scope-cell">11 continuous<br>Tail OOD sets</td>
+                </tr>
+                <tr class="row-alt">
+                  <td class="dim-cell">Conformal Coverage &amp; Confidence Bias</td>
+                  <td class="res-cell">Split conformal 90% coverage drops from <strong>90.89% (ID)</strong> to <strong>85.92% (Tail OOD)</strong>, <strong>84.71% (Miss 30%)</strong>, and <strong>78.48% (Noise &sigma;=1.0)</strong>. Bagged trees stay underconfident on tails while boosted trees swing overconfident (&gt; +0.13) under noise.</td>
+                  <td class="scope-cell">6 model families<br>Temperature scaled</td>
+                </tr>
+                <tr>
+                  <td class="dim-cell">HC3 Predictors of Shift Error</td>
+                  <td class="res-cell">Robust OLS explains <strong>33.6% of variance in &Delta;ECE</strong> and <strong>27.5% in &Delta;NLL</strong>. Extra Trees cushions both metrics versus <code>L2-LR</code>, while all three post-hoc calibrators increase &Delta;NLL under shift relative to unadjusted scores.</td>
+                  <td class="scope-cell">HC3 OLS<br>all shifted folds</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="interactive">
+      <div class="container">
+        <div class="rule rule-hairline"></div>
+        <div class="section-body">
+          <div class="section-eyebrow">03 / INTERACTIVE EXPLORER</div>
+          <div class="section-head">
+            <div>
+              <h2>Leaderboard, Figures &amp; Shift Explorer</h2>
+              <p class="section-sub">Sort models, filter ensembles versus linear and neural baselines, inspect all 6 figures, and scrub Gaussian noise and missingness shift intensity.</p>
+            </div>
+            <div class="filter-group" role="group" aria-label="Model family filter">
+              <button type="button" class="chip active" data-filter="All">All (6)</button>
+              <button type="button" class="chip" data-filter="Ensemble">Ensembles (4)</button>
+              <button type="button" class="chip" data-filter="Linear & Neural">Linear &amp; Neural (2)</button>
+            </div>
+          </div>
+
+          <div class="editorial-table-wrap">
+            <table class="data-table" id="leaderboard-table">
+              <thead>
+                <tr>
+                  <th><button type="button" class="sort-btn" data-col="model">Model</button></th>
+                  <th>Family</th>
+                  <th class="num"><button type="button" class="sort-btn" data-col="auroc_mean">AUROC</button></th>
+                  <th class="num"><button type="button" class="sort-btn" data-col="ece_unadj">ECE (U)</button></th>
+                  <th class="num"><button type="button" class="sort-btn" data-col="ece_temp">ECE (T)</button></th>
+                  <th class="num"><button type="button" class="sort-btn" data-col="nll_unadj">NLL (U)</button></th>
+                  <th class="num"><button type="button" class="sort-btn" data-col="aurc_mean">AURC</button></th>
+                  <th class="num"><button type="button" class="sort-btn" data-col="conf_cov_90">Cov 90%</button></th>
+                  <th class="num"><button type="button" class="sort-btn" data-col="train_time_sec">Train (s)</button></th>
+                </tr>
+              </thead>
+              <tbody id="leaderboard-body"></tbody>
+            </table>
+          </div>
+          <p class="table-note">Dagger (&dagger;) marks Pareto optimality on higher AUROC and lower unadjusted ECE-15 across 12 OpenML binary benchmarks (5 seeds each; 60 folds per model).</p>
+
+          <div class="sub-panel">
+            <h3>Empirical Figures</h3>
+            <div class="tab-bar" role="tablist" aria-label="Paper Figures">
+              <button type="button" class="tab-btn active" data-fig="fig1">Fig 1: AUROC vs. ECE</button>
+              <button type="button" class="tab-btn" data-fig="fig2">Fig 2: Shift Curves</button>
+              <button type="button" class="tab-btn" data-fig="fig3">Fig 3: Natural Tail OOD</button>
+              <button type="button" class="tab-btn" data-fig="fig4">Fig 4: Selective &amp; Conformal</button>
+              <button type="button" class="tab-btn" data-fig="fig5">Fig 5: Reliability &amp; Bias</button>
+              <button type="button" class="tab-btn" data-fig="fig6">Fig 6: Predictors (HC3)</button>
+            </div>
+            <div class="figure-frame">
+              <img id="active-figure-img" src="figures/fig1_auroc_vs_calibration.png" alt="In-Distribution AUROC vs ECE-15 and Training Time">
+              <p id="active-figure-caption" class="figure-caption"></p>
+            </div>
+          </div>
+
+          <div class="sub-panel">
+            <h3>Post-Hoc Calibrator Stress Explorer (Pooled Across 6 Models)</h3>
+            <div class="explorer-controls">
+              <div class="filter-group" role="group" aria-label="Shift regime">
+                <button type="button" class="chip active" data-shift-mode="noise">Gaussian Noise (&sigma;)</button>
+                <button type="button" class="chip" data-shift-mode="miss">MCAR Missingness (m)</button>
+                <button type="button" class="chip" data-shift-mode="tail">Natural Tail OOD</button>
+              </div>
+              <div class="slider-inline" id="shift-slider-wrap">
+                <label for="shift-slider">Selected regime: <strong id="shift-label">ID (Baseline)</strong></label>
+                <input id="shift-slider" type="range" min="0" max="4" value="0" step="1">
+              </div>
+            </div>
+            <div class="editorial-table-wrap">
+              <table class="data-table" id="calibrator-table">
+                <thead>
+                  <tr>
+                    <th>Calibrator</th>
+                    <th class="num">AUROC</th>
+                    <th class="num">ECE-15</th>
+                    <th class="num">NLL</th>
+                    <th class="num">Brier</th>
+                    <th class="num">Signed Bias</th>
+                    <th class="num">Sat. %</th>
+                    <th class="num">Cov 90%</th>
+                  </tr>
+                </thead>
+                <tbody id="calibrator-body"></tbody>
+              </table>
+            </div>
+            <p class="table-note" id="shift-note">ID baseline pooled across 12 datasets, 6 models, and 5 seeds (360 runs per calibrator). Natural Tail OOD covers the 11 continuous benchmarks (330 runs per calibrator).</p>
+          </div>
+
+          <div class="sub-panel">
+            <h3>12-Benchmark Dataset Stratification</h3>
+            <div class="editorial-table-wrap">
+              <table class="data-table" id="dataset-table">
+                <thead>
+                  <tr>
+                    <th><button type="button" class="ds-sort-btn" data-col="dataset">Dataset</button></th>
+                    <th class="num"><button type="button" class="ds-sort-btn" data-col="n_used">Used (Raw)</button></th>
+                    <th class="num"><button type="button" class="ds-sort-btn" data-col="d_features">d</button></th>
+                    <th class="num"><button type="button" class="ds-sort-btn" data-col="id_auroc">ID AUROC</button></th>
+                    <th class="num"><button type="button" class="ds-sort-btn" data-col="id_ece_unadj">ID ECE</button></th>
+                    <th class="num"><button type="button" class="ds-sort-btn" data-col="noise1_ece_temp">N1 ECE (T)</button></th>
+                    <th class="num"><button type="button" class="ds-sort-btn" data-col="tail_delta_ece_unadj">Tail &Delta;ECE</button></th>
+                    <th class="num"><button type="button" class="ds-sort-btn" data-col="tail_conf_cov_90">Tail Cov 90%</button></th>
+                  </tr>
+                </thead>
+                <tbody id="dataset-body"></tbody>
+              </table>
+            </div>
+            <p class="table-note"><code>PhishingWebsites</code> (OpenML #4534) contains only ordinal <code>{-1, 0, 1}</code> indicators, so continuous tail splitting is N/A and numeric Gaussian noise leaves its ECE unchanged (0.0140).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="materials">
+      <div class="container">
+        <div class="rule rule-hairline"></div>
+        <div class="materials-bar">
+          <div class="materials-copy">
+            <div class="section-eyebrow">04 / PUBLICATION MATERIALS</div>
+            <h2 class="materials-title">Full preprint</h2>
+            <p class="materials-sub">14 pages, with LaTeX source and a BibTeX bibliography.</p>
+          </div>
+          <div class="btn-row">
+            <a class="btn btn-wine" href="paper.pdf" target="_blank" rel="noopener noreferrer">Paper PDF &#8599;</a>
+            <a class="btn btn-outline" href="paper.tex" target="_blank" rel="noopener noreferrer">LaTeX source &#8599;</a>
+            <a class="btn btn-outline" href="references.bib" target="_blank" rel="noopener noreferrer">BibTeX &#8599;</a>
+          </div>
+        </div>
+
+        <div class="bibtex-wrap">
+          <div class="bibtex-head">
+            <span>CITATION (BIBTEX)</span>
+            <button type="button" class="btn btn-outline btn-compact" id="copy-bib-btn">Copy BibTeX</button>
+          </div>
+          <pre id="bibtex-block" class="bib-pre">@misc{lephoto2026beyondauroc,
+  title={Beyond AUROC: An Empirical Audit of Probability Calibration, Selective Prediction, and Post-Hoc Recalibration Under Covariate Shift in Tabular Machine Learning},
+  author={Lephoto, Mbesa},
+  year={2026},
+  month={December},
+  institution={Eduvos, Johannesburg, South Africa},
+  url={https://github.com/ilikeapplesandbananas/tabular-calibration-shift-audit}
+}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pub-footer">
+    <div class="container footer-bar">
+      <span>Mbesa Lephoto &middot; Eduvos, Johannesburg, South Africa</span>
+      <a href="https://github.com/ilikeapplesandbananas/tabular-calibration-shift-audit" target="_blank" rel="noopener noreferrer">GitHub repository &#8599;</a>
+    </div>
+  </footer>
+</body>
+</html>
