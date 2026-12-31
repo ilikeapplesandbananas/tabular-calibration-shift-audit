@@ -1,0 +1,14 @@
+test_type,regime,metric,n_blocks,statistic,p_raw
+Friedman (6 Models),ID,auroc,12,12.828,0.025043404471843833
+Friedman (6 Models),ID,ece_15,12,15.238,0.009391996141104123
+Friedman (6 Models),ID,nll,12,16.333,0.005954108709687383
+Friedman (6 Models),Tail_OOD,ece_15,11,6.169,0.290135886637829
+Friedman (6 Models),Tail_OOD,nll,11,3.883,0.5663641546874831
+Friedman (4 Calibrators),ID,ece_15,12,9.8,0.020344998515208296
+Friedman (4 Calibrators),ID,nll,12,20.9,0.00011043212584498438
+Friedman (4 Calibrators),Noise_1.00,ece_15,11,8.345,0.039386507484030706
+Friedman (4 Calibrators),Noise_1.00,nll,11,19.255,0.0002421863502950205
+Friedman (4 Calibrators),Miss_0.30,ece_15,12,2.9,0.4073015670359472
+Friedman (4 Calibrators),Miss_0.30,nll,12,21.0,0.00010527618177149762
+Friedman (4 Calibrators),Tail_OOD,ece_15,11,1.582,0.6635194156778512
+Friedman (4 Calibrators),Tail_OOD,nll,11,22.745,4.5629301386864236e-05
