@@ -1,0 +1,416 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1.0in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[round]{natbib}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xcolor}
+
+\definecolor{linkblue}{HTML}{14558F}
+\hypersetup{colorlinks=true,linkcolor=linkblue,citecolor=linkblue,urlcolor=linkblue}
+\pagestyle{plain}
+
+\begin{document}
+
+\noindent\rule{\textwidth}{1.4pt}\\[0.5em]
+{\Large\bfseries\raggedright Beyond AUROC: An Empirical Audit of Probability Calibration, Selective Prediction, and Post-Hoc Recalibration Under Covariate Shift in Tabular Machine Learning\par}
+\vspace{0.8em}
+\begin{tabular}{@{}p{0.56\textwidth}p{0.41\textwidth}@{}}
+\textbf{Mbesa Lephoto} & \textbf{GitHub:} \href{https://github.com/ilikeapplesandbananas/tabular-calibration-shift-audit}{\texttt{https://github.com/ilikeapplesandbananas/tabular-calibration-shift-audit}} \\
+{\small BSc Information Technology (Software Engineering), Eduvos, Johannesburg, South Africa} & \textbf{Google Scholar:} \href{https://scholar.google.com/citations?user=VQpqvJ4AAAAJ&hl=en}{Google Scholar Profile} \\
+{\small \texttt{con-1522995-q3g8@vossie.net}} & \textbf{Date:} December 2026 (Research period: Sep--Dec 2026, 3 months) \\
+\end{tabular}
+\par\vspace{0.4em}\noindent\rule{\textwidth}{0.5pt}
+
+\begin{abstract}
+\noindent Tabular machine learning deployments rely on predicted probabilities for risk thresholding, selective abstention, and conformal prediction sets, yet benchmark leaderboards report discrimination metrics such as AUROC almost exclusively. We present an empirical audit spanning 12 OpenML binary classification benchmarks (66,002 rows evaluated), 6 model families (L2-regularized Logistic Regression, Random Forest, Extra Trees, HistGBDT, XGBoost, and a PyTorch TabResNet), 5 stratified seeds, and 4 post-hoc calibrators (Unadjusted, Temperature Scaling, Platt Scaling, and Isotonic Regression) using strictly disjoint 55/10/7.5/7.5/20 train/validation/recalibration/conformal/test splits, totaling 12,360 evaluation runs across in-distribution (ID), Gaussian feature noise (11 continuous benchmarks), missingness imputation (12 benchmarks), and natural feature-tail covariate shift (11 continuous benchmarks). In-distribution, higher AUROC strongly tracks lower calibration error (Spearman $\rho = -0.6439$, $p < 10^{-12}$), with XGBoost (0.8957 AUROC, 0.0390 ECE, 0.2958 NLL) anchoring the Pareto frontier. Under covariate shift, however, the calibration benefits of post-hoc recalibration erode across regimes: dataset-level Friedman tests show no significant ECE differences on Missingness 30\% ($p=0.407$) or natural Tail OOD ($p=0.664$), and only a slight Unadjusted-favoring difference on Noise $\sigma=1.0$ ($p=0.039$), while proper scoring loss (NLL) degrades strongly across every shift ($p < 3\times 10^{-4}$). Isotonic Regression triggers boundary saturation on 34.78\% of ID predictions and 34.92\% of Tail OOD predictions, driving Tail OOD NLL from 0.4415 (Unadjusted) to 0.6677 ($q_{\text{BH}} = 1.5\times 10^{-44}$). Meanwhile, strictly out-of-sample split conformal 90\% empirical coverage drops from 91.40\% (ID) to 86.63\% (Tail OOD), 85.36\% (Missingness 30\%), and 78.11\% (Noise $\sigma=1.0$), while TabResNet reverses its fifth-place ID rank to lead natural tail extrapolation (AUROC 0.8880, NLL 0.3809).\\[0.5em]
+\noindent\textbf{Keywords:} Probability Calibration, Covariate Shift, Tabular Machine Learning, Selective Prediction, Conformal Prediction, Post-Hoc Recalibration
+\end{abstract}
+
+\section{Introduction}
+High-stakes tabular applications in credit scoring, clinical triage, fraud screening, and industrial monitoring depend on predicted class probabilities rather than rank orderings alone \citep{guo2017calibration,ovadia2019trust}. Although gradient-boosted decision trees (GBDTs) remain strong baselines on tabular benchmarks \citep{grinsztajn2022tree,chen2016xgboost}, practical deployment questions extend well beyond AUROC. Specifically, we ask four research questions across 12 real-world OpenML datasets:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{RQ1 (Discrimination vs. Calibration):} How tightly do AUROC, ECE, NLL, and compute cost align in-distribution across linear, bagged, boosted, and residual neural tabular models?
+  \item \textbf{RQ2 (Post-Hoc Recalibration Under Shift):} Do Temperature Scaling, Platt Scaling, and Isotonic Regression preserve probability reliability under feature noise, missingness, and natural feature-tail shift?
+  \item \textbf{RQ3 (Selective Prediction and Conformal Guarantees):} How sharply do selective risk-coverage curves and 90\% split conformal coverage degrade under realistic distribution shift?
+  \item \textbf{RQ4 (Drivers of Calibration Collapse):} Which dataset characteristics, model families, and calibrator choices predict shift-induced degradation in ECE and NLL?
+\end{itemize}
+
+\section{Background and related work}
+Classical work established Brier scoring and reliability-resolution decompositions for forecast evaluation \citep{brier1950verification,murphy1973new}, alongside Platt Scaling \citep{platt1999probabilistic} and Isotonic Regression \citep{zadrozny2002transforming,niculescu2005predicting} for post-hoc recalibration. Modern audits demonstrated severe miscalibration in deep networks \citep{guo2017calibration,naeini2015obtaining,nixon2019measuring} and showed that calibration degrades under dataset shift \citep{ovadia2019trust}. On tabular tasks, GBDTs such as XGBoost \citep{chen2016xgboost} frequently rival neural architectures \citep{gorishniy2021revisiting,grinsztajn2022tree}, yet randomized ensembles \citep{breiman2001random,geurts2006extremely} behave differently in confidence calibration. Concurrently, selective classification \citep{geifman2017selective} and split conformal prediction \citep{vovk2005algorithmic,angelopoulos2023conformal} provide distribution-free guarantees under exchangeability that break down under covariate shift \citep{tibshirani2019conformal}. Our study integrates all four lenses inside one disjoint, 12-benchmark evaluation protocol.
+
+\section{Experimental design and mathematical definitions}
+We evaluate 12 binary OpenML benchmarks (\texttt{credit-g}, \texttt{diabetes}, \texttt{spambase}, \texttt{kc1}, \texttt{blood-transfusion}, \texttt{banknote-auth}, \texttt{phoneme}, \texttt{electricity}, \texttt{bank-marketing}, \texttt{MagicTelescope}, \texttt{PhishingWebsites}, and \texttt{adult}; stratified cap $n_{\max}=10{,}000$ on datasets exceeding 10,000 rows). For each of 5 stratified seeds ($42$--$46$), we split data cleanly into five disjoint partitions: 55\% Train, 10\% Validation, 7.5\% Recalibration (fitting post-hoc calibrators), 7.5\% Conformal Calibration (strictly out-of-sample split conformal quantiles, preventing recalibration double-dipping), and 20\% Test. Preprocessors (median/mode imputation, standardization, one-hot encoding) fit exclusively on Train.
+
+We train six model families: L2-regularized Logistic Regression (\texttt{L2-LR}), Random Forest (\texttt{RF}, 200 trees), Extra Trees (\texttt{ET}, 200 trees), \texttt{HistGBDT} (200 iterations, internal 15\% early-stopping validation slice), \texttt{XGBoost} (200 trees, depth 6, \texttt{early\_stopping\_rounds=15} on Validation), and a PyTorch \texttt{TabResNet} (hidden width 128, 2 residual blocks with LayerNorm, SiLU, Dropout 0.15, AdamW, cosine schedule, early stopping on Validation). Post-hoc calibrators fit strictly on the 7.5\% Recalibration split probabilities $p_{\text{rec}}$ with logits $z = \operatorname{logit}(\operatorname{clip}(p, \epsilon, 1-\epsilon))$ ($\epsilon = 10^{-6}$):
+\begin{equation}
+  \hat{p}_{\text{Temp}}(x) = \sigma(z(x) / T), \qquad \hat{p}_{\text{Platt}}(x) = \sigma(a z(x) + b),
+\end{equation}
+plus non-parametric Isotonic Regression clipped to $[\epsilon, 1-\epsilon]$. Evaluation spans ID (12 datasets), Gaussian noise ($\sigma \in \{0.25, 0.50, 1.00, 1.50\}$ on standardized numeric columns; 11 numeric benchmarks, skipping categorical-only \texttt{PhishingWebsites}), MCAR missingness ($m \in \{0.15, 0.30, 0.45\}$ imputed via training statistics; 12 datasets), and natural feature-tail shift (\texttt{Tail\_OOD}: central 80\% $[q_{10}, q_{90}]$ of the highest-mutual-information continuous feature holds Train/Val/Recal/Conf; extreme 20\% tails form Test; 11 datasets qualify). Note that selecting the \texttt{Tail\_OOD} split feature via mutual information occurs offline during benchmark construction prior to model fitting.
+
+Calibration error uses 15-bin equal-width ECE and adaptive equal-mass AECE \citep{naeini2015obtaining,nixon2019measuring}, negative log-likelihood (NLL), and the Murphy vector partition of the Brier score \citep{brier1950verification,murphy1973new}:
+\begin{equation}
+  \text{ECE}_{15} = \sum_{b=1}^{15} \frac{|B_b|}{n} \big|\bar{p}_b - \bar{y}_b\big|, \qquad
+  \text{NLL} = -\frac{1}{n}\sum_{i=1}^{n} \Big[y_i \log p_i + (1-y_i)\log(1-p_i)\Big],
+\end{equation}
+\begin{equation}
+  \text{BS} = \underbrace{\sum_{b=1}^{15} \frac{|B_b|}{n}(\bar{p}_b - \bar{y}_b)^2}_{\text{Reliability}} - \underbrace{\sum_{b=1}^{15} \frac{|B_b|}{n}(\bar{y}_b - \bar{y})^2}_{\text{Resolution}} + \underbrace{\bar{y}(1-\bar{y})}_{\text{Uncertainty}}.
+\end{equation}
+Signed confidence bias tracks overconfidence ($\text{Bias} = \mathbb{E}[\max(p, 1-p) - \mathbb{I}[\hat{y}=y]]$). Selective prediction \citep{geifman2017selective} sorts test points by descending confidence to compute risk-coverage curves, $\text{AURC}$, and $\text{Risk@80\%}$. Split conformal prediction \citep{vovk2005algorithmic,angelopoulos2023conformal} uses nonconformity score $s(x,y) = 1 - p_y(x)$ at $\alpha = 0.10$:
+\begin{equation}
+  \hat{q}_{90} = \text{Quantile}\!\left(\{s(x_j,y_j)\}_{j=1}^{n_{\text{cal}}};\; \frac{\lceil (n_{\text{cal}}+1)(1-\alpha)\rceil}{n_{\text{cal}}}\right), \qquad \mathcal{C}(x) = \{y : s(x,y) \le \hat{q}_{90}\}.
+\end{equation}
+Hypothesis tests apply dataset-level Friedman omnibus tests ($N=12$ or $11$ independent dataset blocks), paired Wilcoxon signed-rank tests (note: 360/330 pairs span 5 repeated seeds per dataset), Cliff's $\delta$ \citep{cliff1993dominance}, and Benjamini-Hochberg FDR control \citep{benjamini1995fdr}. Shift predictors use OLS with Liang-Zeger dataset-clustered sandwich standard errors ($G=12$ clusters, $\text{df}=11$) and separate within-family severity measures ($\sigma$ for noise, $m$ for missingness):
+\begin{equation}
+  \Delta M_{d,s,m,c,r} = \beta_0 + \mathbf{x}_{d,s,m,c,r}^\top \boldsymbol{\beta} + \varepsilon_{d,s,m,c,r}, \qquad M \in \{\text{ECE}_{15}, \text{NLL}\}.
+\end{equation}
+
+\section{Empirical results}
+\subsection{RQ1: In-distribution discrimination, calibration, and compute efficiency}
+Table~\ref{tab:id} and Figure~\ref{fig:fig1} summarize in-distribution performance across all 12 datasets (60 folds per model). Higher AUROC aligns with lower unadjusted ECE-15 (Spearman $\rho = -0.6439$, $p < 10^{-12}$), and Temperature Scaling strengthens that alignment ($\rho = -0.8212$). With validation early stopping active, XGBoost leads raw AUROC (0.8957), unadjusted ECE (0.0390), and NLL (0.2958), closely followed by Random Forest (0.8954 AUROC) and HistGBDT (0.8925 AUROC, 0.0394 ECE, 0.3015 NLL). Extra Trees shows the largest raw miscalibration (0.0624 ECE), dropping 28.0\% to 0.0449 after Temperature Scaling.
+
+\begin{table}[t]
+\centering
+\caption{In-distribution model leaderboard across 12 OpenML benchmarks (5 seeds each). Dagger ($\dagger$) marks Pareto optimality on higher AUROC and lower unadjusted ECE.}
+\label{tab:id}
+\scriptsize
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Model & AUROC [95\% CI] & AUPRC & Acc. & ECE$_U$ & ECE$_T$ & NLL$_U$ & NLL$_T$ & Cov$_{90}$ & Train \\
+\midrule
+XGBoost$^\dagger$ & 0.8957 [0.872, 0.917] & 0.7732 & 0.8680 & 0.0390 & 0.0401 & 0.2958 & 0.3010 & 91.5\% & 0.42s \\
+RF & 0.8954 [0.872, 0.917] & 0.7728 & 0.8678 & 0.0506 & 0.0434 & 0.3094 & 0.3059 & 91.3\% & 0.52s \\
+HistGBDT & 0.8925 [0.870, 0.914] & 0.7686 & 0.8667 & 0.0394 & 0.0395 & 0.3015 & 0.3047 & 91.3\% & 0.49s \\
+ET & 0.8912 [0.869, 0.913] & 0.7655 & 0.8646 & 0.0624 & 0.0449 & 0.3195 & 0.3071 & 91.4\% & 0.38s \\
+TabResNet & 0.8868 [0.865, 0.908] & 0.7590 & 0.8600 & 0.0435 & 0.0418 & 0.3165 & 0.3167 & 91.7\% & 2.37s \\
+L2-LR & 0.8649 [0.844, 0.886] & 0.7230 & 0.8362 & 0.0500 & 0.0506 & 0.3576 & 0.3651 & 91.1\% & 0.02s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/figures/fig1_auroc_vs_calibration.pdf}
+  \caption{(A) In-distribution AUROC vs. ECE-15 with arrows showing Temperature Scaling shifts. (B) Mean training time per fold (log scale) vs. NLL.}
+  \label{fig:fig1}
+\end{figure}
+
+\subsection{RQ2: Collapse of post-hoc recalibration under covariate shift}
+Table~\ref{tab:shift} and Figure~\ref{fig:fig2} reveal a sharp inversion between ID and shifted regimes. In-distribution, every calibrator lowers ECE significantly relative to Unadjusted (all $q_{\text{BH}} < 3\times 10^{-6}$, Table~\ref{tab:wilcox}). Under shift, however, dataset-level Friedman tests across the 4 calibrators find \textbf{no significant ECE improvement} on Missingness 30\% ($p=0.407$) or natural Tail OOD ($p=0.664$), and a slight Unadjusted-favoring difference on Noise $\sigma=1.0$ ($p=0.039$, Table~\ref{tab:friedman}), while \textbf{NLL diverges severely} across all regimes ($p < 3\times 10^{-4}$). Isotonic Regression saturates at probability clip boundaries on 34.78\% of ID predictions and 34.92\% of Tail OOD predictions, raising Tail OOD NLL from 0.4415 to 0.6677 ($q_{\text{BH}} = 1.5\times 10^{-44}$) and Noise $\sigma=1.5$ NLL to 1.3642.
+
+\begin{table}[t]
+\centering
+\caption{Pooled calibration, proper scoring loss, boundary saturation, and conformal coverage across shift regimes.}
+\label{tab:shift}
+\scriptsize
+\begin{tabular}{llrrrrrrr}
+\toprule
+Regime & Calibrator & AUROC & ECE$_{15}$ & AECE$_{15}$ & NLL & Brier & Sat. \% & Cov$_{90}$ \\
+\midrule
+ID & Unadjusted & 0.8877 & 0.0475 & 0.0478 & 0.3167 & 0.0994 & 1.5\% & 91.0\% \\
+ID & Temperature & 0.8876 & 0.0434 & 0.0439 & 0.3167 & 0.0992 & 7.7\% & 91.4\% \\
+ID & Platt & 0.8875 & 0.0431 & 0.0444 & 0.3199 & 0.0997 & 9.6\% & 91.5\% \\
+ID & Isotonic & 0.8810 & 0.0415 & 0.0479 & 0.4001 & 0.1021 & 34.8\% & 93.0\% \\
+Noise\_0.50 & Unadjusted & 0.8108 & 0.0976 & 0.0988 & 0.5024 & 0.1556 & 0.7\% & 82.5\% \\
+Noise\_0.50 & Temperature & 0.8083 & 0.0980 & 0.0993 & 0.5643 & 0.1565 & 6.8\% & 83.6\% \\
+Noise\_0.50 & Platt & 0.8075 & 0.1009 & 0.1030 & 0.5891 & 0.1583 & 8.3\% & 83.4\% \\
+Noise\_0.50 & Isotonic & 0.7967 & 0.1027 & 0.1085 & 0.7429 & 0.1623 & 24.5\% & 85.6\% \\
+Noise\_1.00 & Unadjusted & 0.7334 & 0.1447 & 0.1457 & 0.6855 & 0.1997 & 1.0\% & 76.9\% \\
+Noise\_1.00 & Temperature & 0.7306 & 0.1477 & 0.1493 & 0.8299 & 0.2023 & 6.8\% & 78.1\% \\
+Noise\_1.00 & Platt & 0.7298 & 0.1500 & 0.1524 & 0.8712 & 0.2046 & 8.1\% & 77.7\% \\
+Noise\_1.00 & Isotonic & 0.7196 & 0.1584 & 0.1627 & 1.1507 & 0.2106 & 23.6\% & 80.1\% \\
+Noise\_1.50 & Unadjusted & 0.6882 & 0.1731 & 0.1744 & 0.8097 & 0.2243 & 1.4\% & 73.7\% \\
+Noise\_1.50 & Temperature & 0.6868 & 0.1765 & 0.1786 & 0.9733 & 0.2270 & 7.0\% & 75.1\% \\
+Noise\_1.50 & Platt & 0.6860 & 0.1787 & 0.1823 & 1.0106 & 0.2294 & 8.2\% & 74.5\% \\
+Noise\_1.50 & Isotonic & 0.6775 & 0.1887 & 0.1919 & 1.3642 & 0.2360 & 23.6\% & 77.2\% \\
+Miss\_0.15 & Unadjusted & 0.8597 & 0.0583 & 0.0586 & 0.3844 & 0.1190 & 1.0\% & 87.8\% \\
+Miss\_0.15 & Temperature & 0.8573 & 0.0585 & 0.0591 & 0.4305 & 0.1200 & 6.9\% & 88.4\% \\
+Miss\_0.15 & Platt & 0.8573 & 0.0584 & 0.0595 & 0.4434 & 0.1207 & 8.6\% & 88.5\% \\
+Miss\_0.15 & Isotonic & 0.8486 & 0.0595 & 0.0645 & 0.5431 & 0.1234 & 30.6\% & 90.3\% \\
+Miss\_0.30 & Unadjusted & 0.8282 & 0.0751 & 0.0760 & 0.4569 & 0.1394 & 0.8\% & 84.5\% \\
+Miss\_0.30 & Temperature & 0.8249 & 0.0792 & 0.0798 & 0.5454 & 0.1416 & 6.4\% & 85.4\% \\
+Miss\_0.30 & Platt & 0.8245 & 0.0795 & 0.0805 & 0.5707 & 0.1425 & 7.9\% & 85.5\% \\
+Miss\_0.30 & Isotonic & 0.8126 & 0.0805 & 0.0854 & 0.6848 & 0.1452 & 27.2\% & 87.6\% \\
+Miss\_0.45 & Unadjusted & 0.7903 & 0.0932 & 0.0953 & 0.5294 & 0.1593 & 0.5\% & 81.4\% \\
+Miss\_0.45 & Temperature & 0.7864 & 0.1003 & 0.1025 & 0.6619 & 0.1631 & 6.0\% & 82.3\% \\
+Miss\_0.45 & Platt & 0.7863 & 0.1002 & 0.1034 & 0.6929 & 0.1642 & 7.3\% & 82.5\% \\
+Miss\_0.45 & Isotonic & 0.7717 & 0.1033 & 0.1081 & 0.8458 & 0.1671 & 24.4\% & 85.0\% \\
+Tail\_OOD & Unadjusted & 0.8634 & 0.1099 & 0.1153 & 0.4415 & 0.1314 & 1.2\% & 85.7\% \\
+Tail\_OOD & Temperature & 0.8618 & 0.1087 & 0.1142 & 0.4861 & 0.1322 & 7.1\% & 86.6\% \\
+Tail\_OOD & Platt & 0.8605 & 0.1125 & 0.1179 & 0.5068 & 0.1345 & 8.4\% & 86.1\% \\
+Tail\_OOD & Isotonic & 0.8465 & 0.1117 & 0.1163 & 0.6677 & 0.1375 & 34.9\% & 88.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/figures/fig2_calibrator_shift_curves.pdf}
+  \caption{(A) Mean ECE-15 and (B) NLL across ID, Gaussian noise, and missingness shifts for all 4 calibrators.}
+  \label{fig:fig2}
+\end{figure}
+
+\subsection{Natural feature-tail covariate shift and model ranking inversion}
+On the 11 continuous benchmarks supporting natural feature-tail splits (central 80\% to outer 20\% tails), \texttt{TabResNet} reverses its ID ranking: despite placing fifth in-distribution (AUROC 0.8868), it achieves the \textbf{strongest natural tail extrapolation} across all 6 families (AUROC 0.8880, ECE 0.0925, NLL 0.3809, Table~\ref{tab:tail}, Figure~\ref{fig:fig3}). By dataset, \texttt{adult} (\texttt{capital-gain} tails) suffers the steepest calibration jump (+0.2151 ECE, from 0.0267 to 0.2418), followed by \texttt{phoneme} (+0.0899) and \texttt{banknote-auth} (+0.0876).
+
+\begin{table}[t]
+\centering
+\caption{Natural feature-tail OOD matrix (6 models $\times$ 4 calibrators across 11 continuous benchmarks, 55 folds per cell).}
+\label{tab:tail}
+\scriptsize
+\begin{tabular}{llrrrrrrr}
+\toprule
+Model & Calibrator & AUROC & ECE$_{15}$ & NLL & Brier & Bias & Cov$_{90}$ & Sat. \% \\
+\midrule
+L2-LR & Unadjusted & 0.8407 & 0.1034 & 0.4482 & 0.1297 & +0.0341 & 87.2\% & 2.5\% \\
+L2-LR & Temperature & 0.8408 & 0.1054 & 0.4478 & 0.1304 & +0.0309 & 87.2\% & 6.8\% \\
+L2-LR & Platt & 0.8393 & 0.1145 & 0.4834 & 0.1350 & +0.0406 & 87.5\% & 10.8\% \\
+L2-LR & Isotonic & 0.8345 & 0.1174 & 0.7320 & 0.1393 & +0.0610 & 89.2\% & 42.3\% \\
+RF & Unadjusted & 0.8660 & 0.1253 & 0.4381 & 0.1349 & -0.0188 & 85.1\% & 2.6\% \\
+RF & Temperature & 0.8622 & 0.1209 & 0.5325 & 0.1353 & -0.0006 & 86.0\% & 7.0\% \\
+RF & Platt & 0.8605 & 0.1215 & 0.5558 & 0.1358 & +0.0121 & 86.0\% & 8.1\% \\
+RF & Isotonic & 0.8510 & 0.1152 & 0.6907 & 0.1386 & +0.0292 & 88.1\% & 28.8\% \\
+ET & Unadjusted & 0.8687 & 0.1209 & 0.4090 & 0.1297 & -0.0111 & 86.7\% & 0.1\% \\
+ET & Temperature & 0.8666 & 0.1129 & 0.4740 & 0.1336 & +0.0209 & 87.0\% & 7.1\% \\
+ET & Platt & 0.8660 & 0.1120 & 0.4728 & 0.1345 & +0.0287 & 86.7\% & 7.9\% \\
+ET & Isotonic & 0.8582 & 0.1102 & 0.6392 & 0.1355 & +0.0524 & 88.0\% & 36.7\% \\
+HistGBDT & Unadjusted & 0.8595 & 0.1061 & 0.5204 & 0.1347 & +0.0418 & 85.8\% & 2.0\% \\
+HistGBDT & Temperature & 0.8568 & 0.1071 & 0.5423 & 0.1341 & +0.0273 & 86.8\% & 7.2\% \\
+HistGBDT & Platt & 0.8541 & 0.1125 & 0.5843 & 0.1372 & +0.0365 & 86.4\% & 8.7\% \\
+HistGBDT & Isotonic & 0.8464 & 0.1114 & 0.7229 & 0.1410 & +0.0542 & 87.9\% & 35.7\% \\
+XGBoost & Unadjusted & 0.8576 & 0.1113 & 0.4524 & 0.1341 & +0.0214 & 85.4\% & 0.0\% \\
+XGBoost & Temperature & 0.8566 & 0.1090 & 0.5321 & 0.1340 & +0.0246 & 86.7\% & 5.9\% \\
+XGBoost & Platt & 0.8549 & 0.1143 & 0.5548 & 0.1367 & +0.0346 & 85.7\% & 7.2\% \\
+XGBoost & Isotonic & 0.8465 & 0.1139 & 0.7092 & 0.1393 & +0.0529 & 88.0\% & 34.8\% \\
+TabResNet & Unadjusted & 0.8880 & 0.0925 & 0.3809 & 0.1255 & +0.0262 & 84.2\% & 0.0\% \\
+TabResNet & Temperature & 0.8880 & 0.0968 & 0.3881 & 0.1260 & +0.0169 & 86.2\% & 8.4\% \\
+TabResNet & Platt & 0.8880 & 0.1004 & 0.3894 & 0.1275 & +0.0171 & 83.9\% & 7.4\% \\
+TabResNet & Isotonic & 0.8426 & 0.1020 & 0.5120 & 0.1313 & +0.0297 & 86.6\% & 31.2\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/figures/fig3_natural_tail_shift.pdf}
+  \caption{(A) Per-dataset ID vs. Tail OOD ECE-15 dumbbells. (B) Tail OOD NLL heatmap across models and calibrators.}
+  \label{fig:fig3}
+\end{figure}
+
+\subsection{RQ3: Selective prediction and split conformal coverage collapse}
+Table~\ref{tab:sel} and Figure~\ref{fig:fig4} evaluate downstream risk control under Temperature Scaling. In-distribution, strictly disjoint split conformal prediction honors its 90\% target across every model (91.40\% mean coverage, ~80\% singletons). Under shift, exchangeability breaks down and coverage drops systematically to 86.63\% (Tail OOD), 85.36\% (Missingness 30\%), and 78.11\% (Noise $\sigma=1.0$; HistGBDT drops to 75.8\% and XGBoost to 75.9\%). On reliability diagnostics (Figure~\ref{fig:fig5}), randomized ensembles (\texttt{RF}, \texttt{ET}) remain underconfident ($\text{Bias} < 0$) across ID and Tail OOD, whereas boosted trees, \texttt{L2-LR}, and \texttt{TabResNet} swing overconfident under noise.
+
+\begin{table}[t]
+\centering
+\caption{Selective prediction and 90\% split conformal performance under Temperature Scaling across 4 regimes.}
+\label{tab:sel}
+\scriptsize
+\begin{tabular}{llrrrrrrr}
+\toprule
+Regime & Model & AUROC & AURC & Risk@80 & Err. Red. & Cov$_{90}$ & Set Size & Sing. \% \\
+\midrule
+ID & L2-LR & 0.8645 & 0.0731 & 0.1124 & 41.1\% & 91.1\% & 1.212 & 75.6\% \\
+ID & RF & 0.8952 & 0.0519 & 0.0845 & 44.3\% & 91.3\% & 1.148 & 81.6\% \\
+ID & ET & 0.8912 & 0.0538 & 0.0889 & 43.9\% & 91.4\% & 1.158 & 80.8\% \\
+ID & HistGBDT & 0.8923 & 0.0539 & 0.0832 & 49.9\% & 91.3\% & 1.151 & 81.2\% \\
+ID & XGBoost & 0.8955 & 0.0516 & 0.0833 & 49.2\% & 91.5\% & 1.145 & 82.2\% \\
+ID & TabResNet & 0.8868 & 0.0576 & 0.0953 & 37.4\% & 91.7\% & 1.169 & 80.5\% \\
+Noise\_1.00 & L2-LR & 0.7324 & 0.1705 & 0.2268 & 18.9\% & 81.2\% & 1.206 & 76.0\% \\
+Noise\_1.00 & RF & 0.7316 & 0.1858 & 0.2394 & 17.8\% & 76.5\% & 1.197 & 62.3\% \\
+Noise\_1.00 & ET & 0.7618 & 0.1531 & 0.2041 & 22.0\% & 78.7\% & 1.155 & 68.2\% \\
+Noise\_1.00 & HistGBDT & 0.7074 & 0.2009 & 0.2490 & 16.7\% & 75.8\% & 1.137 & 77.5\% \\
+Noise\_1.00 & XGBoost & 0.7119 & 0.1979 & 0.2522 & 15.7\% & 75.9\% & 1.148 & 76.4\% \\
+Noise\_1.00 & TabResNet & 0.7384 & 0.1770 & 0.2269 & 18.1\% & 80.6\% & 1.194 & 76.5\% \\
+Miss\_0.30 & L2-LR & 0.8070 & 0.1093 & 0.1595 & 27.6\% & 86.3\% & 1.196 & 74.4\% \\
+Miss\_0.30 & RF & 0.8336 & 0.0925 & 0.1376 & 29.8\% & 85.3\% & 1.139 & 77.4\% \\
+Miss\_0.30 & ET & 0.8324 & 0.0911 & 0.1371 & 31.0\% & 85.0\% & 1.132 & 77.3\% \\
+Miss\_0.30 & HistGBDT & 0.8253 & 0.0982 & 0.1425 & 31.7\% & 84.6\% & 1.131 & 78.8\% \\
+Miss\_0.30 & XGBoost & 0.8298 & 0.0954 & 0.1408 & 30.9\% & 85.2\% & 1.131 & 79.5\% \\
+Miss\_0.30 & TabResNet & 0.8211 & 0.1029 & 0.1515 & 26.9\% & 85.8\% & 1.155 & 79.8\% \\
+Tail\_OOD & L2-LR & 0.8408 & 0.1213 & 0.1426 & 30.5\% & 87.2\% & 1.153 & 81.3\% \\
+Tail\_OOD & RF & 0.8622 & 0.0893 & 0.1364 & 29.1\% & 86.0\% & 1.150 & 78.7\% \\
+Tail\_OOD & ET & 0.8666 & 0.0863 & 0.1271 & 37.7\% & 87.0\% & 1.156 & 78.8\% \\
+Tail\_OOD & HistGBDT & 0.8568 & 0.0909 & 0.1357 & 32.0\% & 86.8\% & 1.157 & 79.8\% \\
+Tail\_OOD & XGBoost & 0.8566 & 0.0938 & 0.1398 & 29.8\% & 86.7\% & 1.160 & 78.6\% \\
+Tail\_OOD & TabResNet & 0.8880 & 0.0822 & 0.1379 & 37.5\% & 86.2\% & 1.174 & 77.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/figures/fig4_selective_and_conformal.pdf}
+  \caption{(A) Pooled risk-coverage curves under Temperature Scaling. (B) Empirical 90\% split conformal coverage under shift.}
+  \label{fig:fig4}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/figures/fig5_reliability_and_bias.pdf}
+  \caption{(A) Pooled reliability diagrams comparing ID vs. Tail OOD. (B) Signed confidence bias (Conf $-$ Acc) across models.}
+  \label{fig:fig5}
+\end{figure}
+
+\subsection{RQ4: Dataset stratification, hypothesis tests, and collapse predictors}
+Table~\ref{tab:ds} reports dataset-level heterogeneity across all 12 benchmarks (excluding categorical-only \texttt{PhishingWebsites} from both numeric Gaussian noise and natural Tail OOD aggregates). Dataset-clustered OLS regressions (Figure~\ref{fig:fig6}, Appendix Table~\ref{tab:ols}; $G=12$, $\text{df}=11$) explain 41.5\% of variance in $\Delta\text{ECE}$ and 31.0\% in $\Delta\text{NLL}$: Gaussian noise severity ($q_{\text{BH}}=0.0099$) and missingness rate ($q_{\text{BH}}=0.0446$) significantly drive $\Delta\text{ECE}$, while small-cluster conservative SEs leave individual $\Delta\text{NLL}$ slopes suggestive ($q_{\text{BH}} \approx 0.19$).
+
+\begin{table}[t]
+\centering
+\caption{Per-dataset summary across 12 OpenML binary classification benchmarks (5 seeds each).}
+\label{tab:ds}
+\scriptsize
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Dataset & Raw (Used) & $d$ & Min. \% & ID AUC & ID ECE & N1 ECE$_T$ & Tail AUC & Tail ECE ($\Delta$) & Tail Cov \\
+\midrule
+\texttt{banknote-auth} & 1,372 (1,372) & 4 & 44.5\% & 0.9998 & 0.0221 & 0.2518 & 0.9453 & 0.1097 (+0.0876) & 83.1\% \\
+\texttt{PhishingWebsites} & 11,055 (10,000) & 30 & 44.3\% & 0.9933 & 0.0215 & N/A & N/A & N/A (N/A) & N/A \\
+\texttt{spambase} & 4,601 (4,601) & 57 & 39.4\% & 0.9781 & 0.0412 & 0.1479 & 0.9129 & 0.0834 (+0.0422) & 86.9\% \\
+\texttt{phoneme} & 5,404 (5,404) & 5 & 29.3\% & 0.9178 & 0.0437 & 0.1310 & 0.7654 & 0.1335 (+0.0899) & 73.0\% \\
+\texttt{bank-marketing} & 45,211 (10,000) & 16 & 11.7\% & 0.9079 & 0.0261 & 0.0532 & 0.8514 & 0.0917 (+0.0656) & 74.8\% \\
+\texttt{MagicTelescope} & 19,020 (10,000) & 10 & 35.2\% & 0.9078 & 0.0320 & 0.2676 & 0.9521 & 0.0682 (+0.0362) & 92.7\% \\
+\texttt{adult} & 48,842 (10,000) & 14 & 23.9\% & 0.9035 & 0.0267 & 0.1107 & 0.8529 & 0.2418 (+0.2151) & 72.5\% \\
+\texttt{electricity} & 45,312 (10,000) & 8 & 42.4\% & 0.8983 & 0.0466 & 0.2060 & 0.9478 & 0.0692 (+0.0226) & 93.4\% \\
+\texttt{diabetes} & 768 (768) & 8 & 34.9\% & 0.8377 & 0.0958 & 0.1101 & 0.9093 & 0.1395 (+0.0437) & 95.0\% \\
+\texttt{kc1} & 2,109 (2,109) & 21 & 15.5\% & 0.8138 & 0.0454 & 0.1434 & 0.8049 & 0.0753 (+0.0299) & 89.9\% \\
+\texttt{credit-g} & 1,000 (1,000) & 20 & 30.0\% & 0.7698 & 0.0794 & 0.0847 & 0.8250 & 0.0958 (+0.0164) & 96.1\% \\
+\texttt{blood-transfusion} & 748 (748) & 4 & 23.8\% & 0.7250 & 0.0892 & 0.1180 & 0.7306 & 0.1010 (+0.0117) & 95.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/figures/fig6_collapse_predictors.pdf}
+  \caption{Dataset-clustered OLS coefficients (95\% CIs, $\text{df}=11$) predicting shift-induced $\Delta\text{ECE}$ and $\Delta\text{NLL}$.}
+  \label{fig:fig6}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Friedman omnibus tests across 6 models and 4 calibrators (dataset-level blocks).}
+\label{tab:friedman}
+\scriptsize
+\begin{tabular}{lllrrr}
+\toprule
+Test & Regime & Metric & Blocks & $\chi^2_F$ & $p$-value \\
+\midrule
+Friedman (6 Models) & ID & \texttt{auroc} & 12 & 12.83 & 0.0250 \\
+Friedman (6 Models) & ID & \texttt{ece\_15} & 12 & 15.24 & 0.0094 \\
+Friedman (6 Models) & ID & \texttt{nll} & 12 & 16.33 & 0.0060 \\
+Friedman (6 Models) & Tail\_OOD & \texttt{ece\_15} & 11 & 6.17 & 0.2901 \\
+Friedman (6 Models) & Tail\_OOD & \texttt{nll} & 11 & 3.88 & 0.5664 \\
+Friedman (4 Calibrators) & ID & \texttt{ece\_15} & 12 & 9.80 & 0.0203 \\
+Friedman (4 Calibrators) & ID & \texttt{nll} & 12 & 20.90 & 0.0001 \\
+Friedman (4 Calibrators) & Noise\_1.00 & \texttt{ece\_15} & 11 & 8.35 & 0.0394 \\
+Friedman (4 Calibrators) & Noise\_1.00 & \texttt{nll} & 11 & 19.25 & 0.0002 \\
+Friedman (4 Calibrators) & Miss\_0.30 & \texttt{ece\_15} & 12 & 2.90 & 0.4073 \\
+Friedman (4 Calibrators) & Miss\_0.30 & \texttt{nll} & 12 & 21.00 & 0.0001 \\
+Friedman (4 Calibrators) & Tail\_OOD & \texttt{ece\_15} & 11 & 1.58 & 0.6635 \\
+Friedman (4 Calibrators) & Tail\_OOD & \texttt{nll} & 11 & 22.75 & $4.6 \times 10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Paired Wilcoxon signed-rank comparisons vs. Unadjusted with Cliff's $\delta$ and BH-FDR $q$-values.}
+\label{tab:wilcox}
+\scriptsize
+\begin{tabular}{lllrrrrr}
+\toprule
+Regime & Metric & Comparison & Base & Alt. & Diff. & Cliff's $\delta$ & $q_{\text{BH}}$ \\
+\midrule
+ID & \texttt{ece\_15} & Temperature vs Unadjusted & 0.0475 & 0.0434 & -0.0041 & -0.132 & $2.8 \times 10^{-6}$ \\
+ID & \texttt{ece\_15} & Platt vs Unadjusted & 0.0475 & 0.0431 & -0.0044 & -0.162 & $4.1 \times 10^{-7}$ \\
+ID & \texttt{ece\_15} & Isotonic vs Unadjusted & 0.0475 & 0.0415 & -0.0060 & -0.165 & $1.1 \times 10^{-8}$ \\
+ID & \texttt{nll} & Temperature vs Unadjusted & 0.3167 & 0.3167 & +0.0000 & -0.003 & $5.8 \times 10^{-5}$ \\
+ID & \texttt{nll} & Platt vs Unadjusted & 0.3167 & 0.3199 & +0.0032 & -0.000 & 0.0186 \\
+ID & \texttt{nll} & Isotonic vs Unadjusted & 0.3167 & 0.4001 & +0.0834 & +0.161 & $< 10^{-12}$ \\
+Noise\_1.00 & \texttt{ece\_15} & Temperature vs Unadjusted & 0.1447 & 0.1477 & +0.0030 & +0.008 & 0.5894 \\
+Noise\_1.00 & \texttt{ece\_15} & Platt vs Unadjusted & 0.1447 & 0.1500 & +0.0053 & +0.015 & 0.2773 \\
+Noise\_1.00 & \texttt{ece\_15} & Isotonic vs Unadjusted & 0.1447 & 0.1584 & +0.0137 & +0.087 & $3.5 \times 10^{-8}$ \\
+Noise\_1.00 & \texttt{nll} & Temperature vs Unadjusted & 0.6855 & 0.8299 & +0.1444 & +0.024 & 0.4039 \\
+Noise\_1.00 & \texttt{nll} & Platt vs Unadjusted & 0.6855 & 0.8712 & +0.1857 & +0.038 & 0.0274 \\
+Noise\_1.00 & \texttt{nll} & Isotonic vs Unadjusted & 0.6855 & 1.1507 & +0.4652 & +0.378 & $< 10^{-12}$ \\
+Miss\_0.30 & \texttt{ece\_15} & Temperature vs Unadjusted & 0.0751 & 0.0792 & +0.0041 & +0.036 & 0.0071 \\
+Miss\_0.30 & \texttt{ece\_15} & Platt vs Unadjusted & 0.0751 & 0.0795 & +0.0043 & +0.011 & 0.1035 \\
+Miss\_0.30 & \texttt{ece\_15} & Isotonic vs Unadjusted & 0.0751 & 0.0805 & +0.0054 & +0.031 & 0.0048 \\
+Miss\_0.30 & \texttt{nll} & Temperature vs Unadjusted & 0.4569 & 0.5454 & +0.0885 & +0.078 & 0.0005 \\
+Miss\_0.30 & \texttt{nll} & Platt vs Unadjusted & 0.4569 & 0.5707 & +0.1139 & +0.085 & $5.8 \times 10^{-5}$ \\
+Miss\_0.30 & \texttt{nll} & Isotonic vs Unadjusted & 0.4569 & 0.6848 & +0.2279 & +0.393 & $< 10^{-12}$ \\
+Tail\_OOD & \texttt{ece\_15} & Temperature vs Unadjusted & 0.1099 & 0.1087 & -0.0012 & -0.011 & 0.7562 \\
+Tail\_OOD & \texttt{ece\_15} & Platt vs Unadjusted & 0.1099 & 0.1125 & +0.0026 & +0.020 & 0.0848 \\
+Tail\_OOD & \texttt{ece\_15} & Isotonic vs Unadjusted & 0.1099 & 0.1117 & +0.0018 & +0.013 & 0.4039 \\
+Tail\_OOD & \texttt{nll} & Temperature vs Unadjusted & 0.4415 & 0.4861 & +0.0446 & +0.028 & 0.4740 \\
+Tail\_OOD & \texttt{nll} & Platt vs Unadjusted & 0.4415 & 0.5068 & +0.0653 & +0.052 & 0.0004 \\
+Tail\_OOD & \texttt{nll} & Isotonic vs Unadjusted & 0.4415 & 0.6677 & +0.2262 & +0.345 & $< 10^{-12}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion, recommendations, and threats to validity}
+First, teams deploying tabular probabilities should avoid Isotonic Regression when test inputs may drift or fall in feature tails; on a 7.5\% recalibration split, bounded clipping saturates 34.92\% of tail predictions and raises NLL by $+0.226$ on Tail OOD and $+0.555$ on Noise $\sigma=1.5$. Second, split conformal thresholds calibrated on ID data cannot guarantee 90\% coverage under shift without density-ratio weighting \citep{tibshirani2019conformal}. Third, smooth neural residuals (\texttt{TabResNet}) merit reconsideration whenever covariate extrapolation into extreme feature tails matters more than ID AUROC. Limitations include binary-only tasks, a 10,000-row stratified cap on 5 large datasets, offline MI-based selection of the single \texttt{Tail\_OOD} split feature, repeated-seed dependence in paired Wilcoxon rows (making dataset-level Friedman tests the primary omnibus check), and fixed representative hyperparameters.
+
+\section{Open problems and future work}
+Three directions follow directly from these findings: (1) shift-aware recalibration that shrinks logits toward base rates when OOD Mahalanobis distance rises; (2) importance-weighted conformal wrappers for tabular missingness and feature-tail drift; and (3) multi-class and temporal enterprise datasets measuring calibration decay over rolling time windows.
+
+\section{Conclusion}
+Across 12,360 evaluations spanning 12 real-world OpenML benchmarks, post-hoc calibration improves reliability in-distribution yet fails to protect ECE or NLL under covariate shift, while Isotonic Regression aggressively degrades proper scoring loss through boundary saturation. Trustworthy tabular machine learning requires evaluating tail shift, signed confidence bias, selective risk-coverage, and conformal coverage alongside AUROC.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\section{Dataset-clustered OLS estimates and reproducibility}
+Table~\ref{tab:ols} reports full dataset-clustered OLS estimates from Equation (5) ($G=12$, $\text{df}=11$). All experiments, tables, figures, and manuscript files reproduce deterministically via \texttt{src/01\_run\_experiments.py} through \texttt{src/06\_build\_site.py} at \texttt{https://github.com/ilikeapplesandbananas/tabular-calibration-shift-audit}.
+
+\begin{table}[h]
+\centering
+\caption{Full dataset-clustered OLS regression predicting shift-induced $\Delta\text{ECE}$ and $\Delta\text{NLL}$ relative to each fold's ID baseline.}
+\label{tab:ols}
+\scriptsize
+\begin{tabular}{llrrrrr}
+\toprule
+Outcome & Predictor & $\beta$ & SE$_{\text{clus}}$ & 95\% CI & $t$ & $q_{\text{BH}}$ \\
+\midrule
+Delta ECE & Gaussian Noise Sigma (std) & +0.0452 & 0.0096 & [+0.0240, +0.0664] & +4.69 & 0.0099 \\
+Delta ECE & Missingness Rate (std) & +0.0224 & 0.0066 & [+0.0079, +0.0369] & +3.40 & 0.0446 \\
+Delta ECE & log(1 + Sample Size) & +0.0213 & 0.0074 & [+0.0050, +0.0376] & +2.88 & 0.0566 \\
+Delta ECE & log(1 + Feature Count) & -0.0097 & 0.0068 & [-0.0246, +0.0053] & -1.43 & 0.2416 \\
+Delta ECE & Minority Class Rate & +0.0250 & 0.0086 & [+0.0061, +0.0439] & +2.91 & 0.0566 \\
+Delta ECE & Missingness Shift (vs Noise) & -0.0186 & 0.0102 & [-0.0411, +0.0038] & -1.83 & 0.1579 \\
+Delta ECE & Natural Tail Shift (vs Noise) & +0.0551 & 0.0216 & [+0.0076, +0.1026] & +2.55 & 0.0671 \\
+Delta ECE & Model: RF (vs L2-LR) & +0.0045 & 0.0078 & [-0.0126, +0.0216] & +0.58 & 0.6115 \\
+Delta ECE & Model: ET (vs L2-LR) & -0.0121 & 0.0055 & [-0.0242, -0.0001] & -2.22 & 0.1029 \\
+Delta ECE & Model: HistGBDT (vs L2-LR) & +0.0220 & 0.0111 & [-0.0024, +0.0464] & +1.99 & 0.1356 \\
+Delta ECE & Model: XGBoost (vs L2-LR) & +0.0189 & 0.0113 & [-0.0060, +0.0438] & +1.67 & 0.1841 \\
+Delta ECE & Model: TabResNet (vs L2-LR) & +0.0029 & 0.0086 & [-0.0161, +0.0219] & +0.34 & 0.7402 \\
+Delta ECE & Cal: Temperature (vs Unadj.) & +0.0057 & 0.0043 & [-0.0037, +0.0151] & +1.32 & 0.2450 \\
+Delta ECE & Cal: Platt (vs Unadj.) & +0.0075 & 0.0054 & [-0.0044, +0.0195] & +1.39 & 0.2416 \\
+Delta ECE & Cal: Isotonic (vs Unadj.) & +0.0124 & 0.0046 & [+0.0024, +0.0225] & +2.71 & 0.0604 \\
+Delta NLL & Gaussian Noise Sigma (std) & +0.2473 & 0.0952 & [+0.0379, +0.4568] & +2.60 & 0.1916 \\
+Delta NLL & Missingness Rate (std) & +0.1282 & 0.0586 & [-0.0007, +0.2571] & +2.19 & 0.1916 \\
+Delta NLL & log(1 + Sample Size) & +0.0210 & 0.0803 & [-0.1557, +0.1977] & +0.26 & 0.7987 \\
+Delta NLL & log(1 + Feature Count) & -0.1074 & 0.0827 & [-0.2893, +0.0745] & -1.30 & 0.4134 \\
+Delta NLL & Minority Class Rate & +0.2108 & 0.1054 & [-0.0212, +0.4428] & +2.00 & 0.2125 \\
+Delta NLL & Missingness Shift (vs Noise) & -0.0239 & 0.0376 & [-0.1067, +0.0589] & -0.64 & 0.6213 \\
+Delta NLL & Natural Tail Shift (vs Noise) & +0.1618 & 0.1072 & [-0.0742, +0.3978] & +1.51 & 0.3987 \\
+Delta NLL & Model: RF (vs L2-LR) & -0.0481 & 0.0365 & [-0.1284, +0.0322] & -1.32 & 0.4134 \\
+Delta NLL & Model: ET (vs L2-LR) & -0.1001 & 0.0457 & [-0.2006, +0.0004] & -2.19 & 0.1916 \\
+Delta NLL & Model: HistGBDT (vs L2-LR) & +0.0646 & 0.0535 & [-0.0531, +0.1822] & +1.21 & 0.4206 \\
+Delta NLL & Model: XGBoost (vs L2-LR) & +0.0349 & 0.0502 & [-0.0755, +0.1453] & +0.70 & 0.6213 \\
+Delta NLL & Model: TabResNet (vs L2-LR) & -0.0138 & 0.0501 & [-0.1241, +0.0965] & -0.28 & 0.7987 \\
+Delta NLL & Cal: Temperature (vs Unadj.) & +0.0870 & 0.0854 & [-0.1009, +0.2750] & +1.02 & 0.4500 \\
+Delta NLL & Cal: Platt (vs Unadj.) & +0.1094 & 0.1052 & [-0.1222, +0.3409] & +1.04 & 0.4500 \\
+Delta NLL & Cal: Isotonic (vs Unadj.) & +0.2028 & 0.0894 & [+0.0060, +0.3995] & +2.27 & 0.1916 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
